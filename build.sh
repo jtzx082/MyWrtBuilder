@@ -1,4 +1,7 @@
 #!/bin/bash
+set -e
+
+mkdir -p tmp
 
 # 打印 info
 make info
@@ -31,14 +34,12 @@ PACKAGES="$PACKAGES luci-i18n-nps-zh-cn luci-i18n-frpc-zh-cn"
 
 # 常用的网络存储组件
 
-# 文件助手
-PACKAGES="$PACKAGES luci-app-fileassistant"
+# 文件管理器（替代原 fileassistant）
+PACKAGES="$PACKAGES luci-i18n-filemanager-zh-cn"
 # 硬盘休眠
 PACKAGES="$PACKAGES luci-i18n-hd-idle-zh-cn"
 # p910nd 打印服务器
 PACKAGES="$PACKAGES luci-i18n-p910nd-zh-cn"
-# GoWebDav
-PACKAGES="$PACKAGES luci-i18n-gowebdav-zh-cn"
 # Samba 网络共享
 PACKAGES="$PACKAGES luci-i18n-samba4-zh-cn"
 # qBittorrent 下载器
@@ -67,11 +68,8 @@ PACKAGES="$PACKAGES luci-app-syncdial luci-i18n-mwan3-zh-cn"
 # 宽带监控 Nlbwmon
 PACKAGES="$PACKAGES luci-i18n-nlbwmon-zh-cn"
 
-# 界面翻译补全
-PACKAGES="$PACKAGES luci-i18n-opkg-zh-cn luci-i18n-base-zh-cn luci-i18n-firewall-zh-cn"
-
-# Packages 文件夹下的 ipk 包
-PACKAGES="$PACKAGES luci-i18n-wrtbwmon-zh-cn"
+# 界面翻译补全（25.12 已切换为 apk，软件包管理更名为 package-manager）
+PACKAGES="$PACKAGES luci-i18n-package-manager-zh-cn luci-i18n-base-zh-cn luci-i18n-firewall-zh-cn"
 
 # 一些自己需要的内核组件
 PACKAGES="$PACKAGES kmod-usb-printer kmod-lp"
