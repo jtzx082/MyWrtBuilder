@@ -34,8 +34,8 @@ to_yn() {
 }
 
 # 1. 分区大小配置（支持由工作流环境变量覆盖）
-set_config "CONFIG_TARGET_KERNEL_PARTSIZE" "${KERNEL_PARTSIZE:-32}"
-set_config "CONFIG_TARGET_ROOTFS_PARTSIZE" "${ROOTFS_PARTSIZE:-800}"
+set_config "CONFIG_TARGET_KERNEL_PARTSIZE" "${KERNEL_PARTSIZE:-128}"
+set_config "CONFIG_TARGET_ROOTFS_PARTSIZE" "${ROOTFS_PARTSIZE:-1024}"
 
 # 2. 镜像格式按需开关（默认仅保留 squashfs + qcow2，大幅缩短构建耗时并控制产物体积）
 set_config "CONFIG_TARGET_ROOTFS_SQUASHFS" "y"
