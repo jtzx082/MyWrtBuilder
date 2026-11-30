@@ -1,0 +1,135 @@
+name: Build ImmortalWrt x86_64
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'ImmortalWrt 版本号'
+        required: true
+        default: '25.12.2'
+        type: string
+      rootfs_size:
+        description: 'RootFS 分区大小 (MiB，建议 >= 768)'
+        required: true
+        default: '800'
+        type: string
+      build_ext4:
+        description: '同时构建 EXT4 镜像（勾选会显著增加编译时间与产物体积）'
+        required: false
+        default: false
+        type: boolean
+      build_qcow2:
+        description: '构建 QCOW2 镜像（适用于 Proxmox VE / KVM）'
+        required: false
+        default: true
+        type: boolean
+      build_vmdk:
+        description: '构建 VMDK 镜像（适用于 VMware / ESXi）'
+        required: false
+        default: false
+        type: boolean
+      build_vdi:
+        description: '构建 VDI 镜像（适用于 VirtualBox）'
+        required: false
+        default: false
+        type: boolean
+      upload_release:
+        description: '上传固件到 GitHub Release'
+        required: false
+        default: true
+        type: boolean
+
+permissions:
+  contents: write
+
+env:
+  DOWNLOAD_BASE: https://downloads.immortalwrt.org
+  VENDOR: immortalwrt
+  VERSION: ${{ inputs.version || '25.12.2' }}
+  KERNEL_PARTSIZE: '32'
+  ROOTFS_PARTSIZE: ${{ inputs.rootfs_size || '800' }}
+  BUILD_EXT4: ${{ inputs.build_ext4 == true && 'y' || 'n' }}
+  BUILD_QCOW2: ${{ inputs.build_qcow2 == false && 'n' || 'y' }}
+  BUILD_VMDK: ${{ inputs.build_vmdk == true && 'y' || 'n' }}
+  BUILD_VDI: ${{ inputs.build_vdi == true && 'y' || 'n' }}
+  BUILD_TARGZ: 'n'
+
+jobs:
+  Generate:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Install Dependencies
+        env:
+          DEBIAN_FRONTEND: noninteractive
+          NEEDRESTART_MODE: l
+        run: |
+          sudo apt-get -qq update
+          sudo apt-get -qq install -y --no-install-recommends \
+            build-essential libncurses-dev zlib1g-dev gawk git gettext \
+            libssl-dev xsltproc rsync wget unzip qemu-utils zstd
+
+      - name: Set Build Timestamp (Asia/Shanghai)
+        run: |
+          echo "DATE=$(TZ='Asia/Shanghai' date +%Y%m%d)" >> "$GITHUB_ENV"
+          echo "DATETIME=$(TZ='Asia/Shanghai' date +'%Y%m%d%H%M%S')" >> "$GITHUB_ENV"
+
+      - name: Checkout Repository
+        uses: actions/checkout@v7
+        with:
+          path: origin
+
+      - name: Download Image Builder
+        run: |
+          ARCHIVE="${VENDOR}-imagebuilder-${VERSION}-x86-64.Linux-x86_64.tar.zst"
+          BUILDER_DIR="${GITHUB_WORKSPACE}/${VENDOR}-imagebuilder-${VERSION}-x86-64.Linux-x86_64"
+          wget -nv "${DOWNLOAD_BASE}/releases/${VERSION}/targets/x86/64/${ARCHIVE}"
+          tar --zstd -xf "${ARCHIVE}"
+          rm -f "${ARCHIVE}"
+          cp -r "${GITHUB_WORKSPACE}/origin/"* "${BUILDER_DIR}/"
+
+      - name: Download External Packages
+        working-directory: ${{ env.VENDOR }}-imagebuilder-${{ env.VERSION }}-x86-64.Linux-x86_64
+        run: |
+          mkdir -p packages
+          if [ -s external-package-urls.txt ]; then
+            (grep -vE '^\s*(#|$)' external-package-urls.txt || true) | xargs -r wget -nv -P packages
+          fi
+
+      - name: Run Patch and DIY Scripts
+        working-directory: ${{ env.VENDOR }}-imagebuilder-${{ env.VERSION }}-x86-64.Linux-x86_64
+        run: |
+          bash scripts/builder-patch.sh
+          bash scripts/clash.sh
+          bash scripts/zsh.sh
+
+      - name: Generate Firmware
+        working-directory: ${{ env.VENDOR }}-imagebuilder-${{ env.VERSION }}-x86-64.Linux-x86_64
+        run: |
+          bash build.sh
+
+      - name: Upload All Firmware to Artifacts
+        uses: actions/upload-artifact@v7
+        with:
+          name: ${{ env.VENDOR }}-${{ env.VERSION }}-x86_64-images-${{ env.DATETIME }}
+          path: ${{ env.VENDOR }}-imagebuilder-${{ env.VERSION }}-x86-64.Linux-x86_64/bin/targets/x86/64/*
+          retention-days: 7
+          if-no-files-found: error
+
+      - name: Upload Firmware to Release
+        if: ${{ inputs.upload_release != false }}
+        uses: svenstaro/upload-release-action@v2
+        with:
+          repo_token: ${{ secrets.GITHUB_TOKEN }}
+          file_glob: true
+          file: ${{ env.VENDOR }}-imagebuilder-${{ env.VERSION }}-x86-64.Linux-x86_64/bin/targets/x86/64/*
+          tag: release-${{ env.DATE }}
+          release_name: ImmortalWrt ${{ env.VERSION }} x86_64 (${{ env.DATE }})
+          body: |
+            - **固件版本**：ImmortalWrt `${{ env.VERSION }}` (`x86/64`)
+            - **构建时间**：`${{ env.DATETIME }}` (CST)
+            - **分区配置**：Kernel `${{ env.KERNEL_PARTSIZE }} MiB` / RootFS `${{ env.ROOTFS_PARTSIZE }} MiB`
+            - **物理机/UEFI 推荐**：`*-squashfs-combined-efi.img.gz`
+            - **传统 BIOS 推荐**：`*-squashfs-combined.img.gz`
+            - **Proxmox VE 推荐**：`*-squashfs-combined-efi.qcow2` 或 `*-squashfs-combined.qcow2`
+          overwrite: true
