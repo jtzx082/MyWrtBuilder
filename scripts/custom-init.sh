@@ -117,7 +117,6 @@ fi
 
 # 2. 设置默认 WAN 与 LAN 网口（兼容 OpenWrt/ImmortalWrt 25.12 br-lan device 语法）
 if [ -n "$CUSTOM_WAN_IF" ] || [ -n "$CUSTOM_LAN_IFS" ]; then
-  # 定位或新建 br-lan bridge device
   BR_SEC=""
   idx=0
   while uci -q get "network.@device[$idx]" >/dev/null 2>&1; do
@@ -134,7 +133,6 @@ if [ -n "$CUSTOM_WAN_IF" ] || [ -n "$CUSTOM_LAN_IFS" ]; then
   fi
   uci set network.lan.device='br-lan'
 
-  # 若指定了 WAN 口但未指定 LAN 口，自动将软路由上其余所有物理网卡划入 br-lan
   TARGET_LAN_IFS="$CUSTOM_LAN_IFS"
   if [ -z "$TARGET_LAN_IFS" ] && [ -n "$CUSTOM_WAN_IF" ]; then
     for devpath in /sys/class/net/*; do
@@ -150,7 +148,6 @@ if [ -n "$CUSTOM_WAN_IF" ] || [ -n "$CUSTOM_LAN_IFS" ]; then
     done
   fi
 
-  # 写入 LAN 桥接端口（仅当目标端口非空时替换，避免误删导致断联）
   if [ -n "$TARGET_LAN_IFS" ]; then
     uci -q delete "network.${BR_SEC}.ports"
     for port in $TARGET_LAN_IFS; do
@@ -159,7 +156,6 @@ if [ -n "$CUSTOM_WAN_IF" ] || [ -n "$CUSTOM_LAN_IFS" ]; then
     NET_CHANGED=1
   fi
 
-  # 写入 WAN / WAN6 配置
   if [ "$CUSTOM_WAN_IF" = "none" ]; then
     uci -q delete network.wan
     uci -q delete network.wan6
@@ -177,7 +173,6 @@ if [ -n "$CUSTOM_WAN_IF" ] || [ -n "$CUSTOM_LAN_IFS" ]; then
     fi
     NET_CHANGED=1
   elif [ -n "$TARGET_LAN_IFS" ]; then
-    # 仅指定了 LAN 口而留空 WAN 口时，若原默认 WAN 口被划入了 LAN，自动将剩余首个物理网口设为 WAN
     CUR_WAN="$(uci -q get network.wan.device || true)"
     case " $TARGET_LAN_IFS " in
       *" $CUR_WAN "*)

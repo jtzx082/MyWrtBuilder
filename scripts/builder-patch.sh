@@ -45,12 +45,10 @@ set_config "CONFIG_VMDK_IMAGES" "$(to_yn "${BUILD_VMDK:-n}")"
 set_config "CONFIG_VDI_IMAGES" "$(to_yn "${BUILD_VDI:-n}")"
 set_config "CONFIG_VHDX_IMAGES" "$(to_yn "${BUILD_VHDX:-n}")"
 
-# 3. 修复 mkfs.fat 小写卷标警告
-if [ -f scripts/gen_image_generic.sh ]; then
-  sed -i 's/-n kernel/-n KERNEL/g' scripts/gen_image_generic.sh
-fi
+# 注意：切勿修改 scripts/gen_image_generic.sh 中的 `-n kernel` 小写卷标，
+# 因为 /boot/grub/grub.cfg 中的 `search -l kernel -s root` 区分大小写。
 
-# 4. 预创建 boot 目录
+# 3. 预创建 boot 目录
 mkdir -p staging_dir/target-x86_64_musl/root-x86/boot
 
 echo "Builder Patch Applied:"
