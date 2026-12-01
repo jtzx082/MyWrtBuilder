@@ -8,8 +8,13 @@ on:
         required: true
         default: '25.12.2'
         type: string
+      kernel_size:
+        description: '内核 / 启动分区大小（MB，默认 32，建议 32~64）'
+        required: true
+        default: '32'
+        type: string
       rootfs_size:
-        description: 'RootFS 分区大小 (MiB，建议 >= 768)'
+        description: '根文件系统分区大小（MB，默认 1024，EXT4 建议 >= 1024）'
         required: true
         default: '1024'
         type: string
@@ -51,7 +56,7 @@ env:
   DOWNLOAD_BASE: https://downloads.immortalwrt.org
   VENDOR: immortalwrt
   VERSION: ${{ inputs.version || '25.12.2' }}
-  KERNEL_PARTSIZE: '32'
+  KERNEL_PARTSIZE: ${{ inputs.kernel_size || '32' }}
   ROOTFS_PARTSIZE: ${{ inputs.rootfs_size || '1024' }}
   BUILD_EXT4: ${{ inputs.build_ext4 == true && 'y' || 'n' }}
   BUILD_QCOW2: ${{ inputs.build_qcow2 == true && 'y' || 'n' }}
@@ -66,12 +71,11 @@ jobs:
 
     steps:
       - name: Install Dependencies
-        env:
-          DEBIAN_FRONTEND: noninteractive
-          NEEDRESTART_SUSPEND: '1'
         run: |
-          sudo apt-get -qq update
-          sudo apt-get -qq -o Dpkg::Use-Pty=0 install -y --no-install-recommends \
+          sudo env DEBIAN_FRONTEND=noninteractive NEEDRESTART_SUSPEND=1 \
+            apt-get -qq update
+          sudo env DEBIAN_FRONTEND=noninteractive NEEDRESTART_SUSPEND=1 \
+            apt-get -qq -o Dpkg::Use-Pty=0 install -y --no-install-recommends \
             build-essential libncurses-dev zlib1g-dev gawk git gettext \
             libssl-dev xsltproc rsync wget unzip qemu-utils zstd
 
@@ -105,6 +109,17 @@ jobs:
       - name: Run Patch and DIY Scripts
         working-directory: ${{ env.VENDOR }}-imagebuilder-${{ env.VERSION }}-x86-64.Linux-x86_64
         run: |
+          if ! [[ "${KERNEL_PARTSIZE}" =~ ^[0-9]+$ ]] || [ "${KERNEL_PARTSIZE}" -lt 16 ]; then
+            echo "::error::内核/启动分区大小 (kernel_size) 必须为 >= 16 的整数（MB）"
+            exit 1
+          fi
+          if ! [[ "${ROOTFS_PARTSIZE}" =~ ^[0-9]+$ ]] || [ "${ROOTFS_PARTSIZE}" -lt 256 ]; then
+            echo "::error::根文件系统分区大小 (rootfs_size) 必须为 >= 256 的整数（MB）"
+            exit 1
+          fi
+          if [ "${BUILD_EXT4}" = "y" ] && [ "${ROOTFS_PARTSIZE}" -lt 768 ]; then
+            echo "::warning::当前插件包未压缩体积超过 630 MB，勾选 EXT4 时建议将 rootfs_size 设为 >= 1024 MB，否则可能因空间不足打包失败"
+          fi
           bash scripts/builder-patch.sh
           bash scripts/clash.sh
           bash scripts/zsh.sh
@@ -134,7 +149,7 @@ jobs:
           body: |
             - **固件版本**：ImmortalWrt `${{ env.VERSION }}` (`x86/64`)
             - **构建时间**：`${{ env.DATETIME }}` (CST)
-            - **分区配置**：Kernel `${{ env.KERNEL_PARTSIZE }} MiB` / RootFS `${{ env.ROOTFS_PARTSIZE }} MiB`
+            - **分区配置**：Kernel `${{ env.KERNEL_PARTSIZE }} MB` / RootFS `${{ env.ROOTFS_PARTSIZE }} MB`
             - **额外格式**：EXT4=`${{ env.BUILD_EXT4 }}` | QCOW2=`${{ env.BUILD_QCOW2 }}` | VMDK=`${{ env.BUILD_VMDK }}` | VDI=`${{ env.BUILD_VDI }}` | VHDX=`${{ env.BUILD_VHDX }}`
             - **UEFI 物理机 / 软路由推荐**：`*-squashfs-combined-efi.img.gz`
             - **传统 BIOS 推荐**：`*-squashfs-combined.img.gz`
