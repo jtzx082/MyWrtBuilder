@@ -11,7 +11,7 @@ on:
       rootfs_size:
         description: 'RootFS 分区大小 (MiB，建议 >= 768)'
         required: true
-        default: '800'
+        default: '1024'
         type: string
       build_ext4:
         description: '同时构建 EXT4 镜像（勾选会显著增加编译时间与产物体积）'
@@ -21,7 +21,7 @@ on:
       build_qcow2:
         description: '构建 QCOW2 镜像（适用于 Proxmox VE / KVM）'
         required: false
-        default: true
+        default: false
         type: boolean
       build_vmdk:
         description: '构建 VMDK 镜像（适用于 VMware / ESXi）'
@@ -30,6 +30,11 @@ on:
         type: boolean
       build_vdi:
         description: '构建 VDI 镜像（适用于 VirtualBox）'
+        required: false
+        default: false
+        type: boolean
+      build_vhdx:
+        description: '构建 VHDX 镜像（适用于 Hyper-V）'
         required: false
         default: false
         type: boolean
@@ -47,11 +52,12 @@ env:
   VENDOR: immortalwrt
   VERSION: ${{ inputs.version || '25.12.2' }}
   KERNEL_PARTSIZE: '32'
-  ROOTFS_PARTSIZE: ${{ inputs.rootfs_size || '800' }}
+  ROOTFS_PARTSIZE: ${{ inputs.rootfs_size || '1024' }}
   BUILD_EXT4: ${{ inputs.build_ext4 == true && 'y' || 'n' }}
-  BUILD_QCOW2: ${{ inputs.build_qcow2 == false && 'n' || 'y' }}
+  BUILD_QCOW2: ${{ inputs.build_qcow2 == true && 'y' || 'n' }}
   BUILD_VMDK: ${{ inputs.build_vmdk == true && 'y' || 'n' }}
   BUILD_VDI: ${{ inputs.build_vdi == true && 'y' || 'n' }}
+  BUILD_VHDX: ${{ inputs.build_vhdx == true && 'y' || 'n' }}
   BUILD_TARGZ: 'n'
 
 jobs:
@@ -62,10 +68,10 @@ jobs:
       - name: Install Dependencies
         env:
           DEBIAN_FRONTEND: noninteractive
-          NEEDRESTART_MODE: l
+          NEEDRESTART_SUSPEND: '1'
         run: |
           sudo apt-get -qq update
-          sudo apt-get -qq install -y --no-install-recommends \
+          sudo apt-get -qq -o Dpkg::Use-Pty=0 install -y --no-install-recommends \
             build-essential libncurses-dev zlib1g-dev gawk git gettext \
             libssl-dev xsltproc rsync wget unzip qemu-utils zstd
 
@@ -129,7 +135,7 @@ jobs:
             - **固件版本**：ImmortalWrt `${{ env.VERSION }}` (`x86/64`)
             - **构建时间**：`${{ env.DATETIME }}` (CST)
             - **分区配置**：Kernel `${{ env.KERNEL_PARTSIZE }} MiB` / RootFS `${{ env.ROOTFS_PARTSIZE }} MiB`
-            - **物理机/UEFI 推荐**：`*-squashfs-combined-efi.img.gz`
+            - **额外格式**：EXT4=`${{ env.BUILD_EXT4 }}` | QCOW2=`${{ env.BUILD_QCOW2 }}` | VMDK=`${{ env.BUILD_VMDK }}` | VDI=`${{ env.BUILD_VDI }}` | VHDX=`${{ env.BUILD_VHDX }}`
+            - **UEFI 物理机 / 软路由推荐**：`*-squashfs-combined-efi.img.gz`
             - **传统 BIOS 推荐**：`*-squashfs-combined.img.gz`
-            - **Proxmox VE 推荐**：`*-squashfs-combined-efi.qcow2` 或 `*-squashfs-combined.qcow2`
           overwrite: true
